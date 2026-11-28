@@ -1308,3 +1308,79 @@ SELECT column_name, data_type
 FROM information_schema.columns 
 WHERE table_name = 'home_banners'
 ORDER BY ordinal_position;
+
+----------------------------- 22 - 09 - 2026
+ALTER TABLE users 
+ADD COLUMN IF NOT EXISTS blocked_reason TEXT,
+ADD COLUMN IF NOT EXISTS blocked_at TIMESTAMP WITH TIME ZONE;
+
+-- Vérifier
+SELECT column_name, data_type 
+FROM information_schema.columns 
+WHERE table_name = 'users' 
+  AND column_name IN ('blocked_reason', 'blocked_at');
+
+
+-------------------------05-10-2026
+-- =============================================================================
+-- Table de traçage des rappels de clics produits
+-- =============================================================================
+-- Empêche d'envoyer plusieurs fois un rappel au même user pour la même
+-- fenêtre de clics. Chaque ligne = "on a envoyé un rappel à ce user à ce moment"
+-- =============================================================================
+
+CREATE TABLE IF NOT EXISTS click_reminders (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  sent_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+  product_count INTEGER NOT NULL DEFAULT 0,
+  product_ids INTEGER[],
+  email_sent BOOLEAN DEFAULT FALSE,
+  push_sent BOOLEAN DEFAULT FALSE,
+  error_message TEXT
+);
+
+-- Index pour vérifier rapidement les envois récents
+CREATE INDEX IF NOT EXISTS idx_click_reminders_user 
+  ON click_reminders(user_id, sent_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_click_reminders_sent_at 
+  ON click_reminders(sent_at DESC);
+
+-- Vérifier
+SELECT column_name, data_type 
+FROM information_schema.columns 
+WHERE table_name = 'click_reminders'
+ORDER BY ordinal_position;
+
+ALTER TABLE orders DISABLE TRIGGER trigger_orders_updated_at;
+
+UPDATE orders SET updated_at = NOW() - INTERVAL '2 hours 30 minutes' WHERE id = 78;
+
+ALTER TABLE orders ENABLE TRIGGER trigger_orders_updated_at;
+
+---------14-11-2026
+-- 1. Ajouter les colonnes de suivi marketing
+ALTER TABLE users 
+ADD COLUMN IF NOT EXISTS marketing_step INTEGER DEFAULT 0,
+ADD COLUMN IF NOT EXISTS marketing_last_sent_at TIMESTAMPTZ,
+ADD COLUMN IF NOT EXISTS marketing_unsubscribed BOOLEAN DEFAULT FALSE,
+ADD COLUMN IF NOT EXISTS favorite_category_id INTEGER REFERENCES categories(id);
+
+-- 2. Vérifier
+SELECT column_name, data_type 
+FROM information_schema.columns 
+WHERE table_name = 'users' 
+  AND column_name LIKE 'marketing%' OR column_name = 'favorite_category_id';
+
+CREATE TABLE messages (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  sender_type VARCHAR(10) NOT NULL CHECK (sender_type IN ('client', 'admin')),
+  content TEXT NOT NULL,
+  is_read BOOLEAN DEFAULT FALSE,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX idx_messages_user ON messages(user_id);
+CREATE INDEX idx_messages_unread ON messages(user_id, is_read) WHERE is_read = FALSE;
