@@ -21,6 +21,7 @@ const campaignRoutes = require('./routes/campaignRoutes');
 const adminRoutes = require('./routes/adminRoutes');
 const trackingRoutes = require('./routes/trackingRoutes');
 const bannerRoutes = require('./routes/bannerRoutes');
+const messageRoutes = require('./routes/messageRoutes'); // ← AJOUT
 
 const app = express();
 
@@ -48,6 +49,7 @@ app.use('/api/product-tags', productTagRoutes);
 app.use('/api/wishlist', wishlistRoutes);
 app.use('/api/cart', cartRoutes);
 app.use('/api/notifications', notificationRoutes);
+app.use('/api/messages', messageRoutes); // ← AJOUT
 app.use('/api/promo', promoRoutes);
 app.use('/api/fidelite', loyaltyRoutes);
 app.use('/api/livraison', livraisonRoutes);
