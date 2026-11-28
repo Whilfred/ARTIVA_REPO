@@ -149,7 +149,7 @@ export default function PrivacyPolicyScreen() {
               2. Qui sommes-nous ?
             </Text>
             <Text style={[styles.sectionText, { color: colors.subtleText }]}>
-              Artiva est une plateforme de vente en ligne permettant de commander des produits artisanaux et de se les faire livrer au Bénin, au Burkina Faso et en Côte d'Ivoire.
+              Artiva est une plateforme de vente en ligne permettant de commander des produits et de se les faire livrer au Bénin, au Burkina Faso et en Côte d'Ivoire.
             </Text>
             <Text style={[styles.sectionText, { color: colors.subtleText, marginTop: 8 }]}>
               <Text style={{ fontWeight: 'bold' }}>Contact :</Text> artiva.app@gmail.com

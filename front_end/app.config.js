@@ -4,7 +4,7 @@ import 'dotenv/config';
 export default {
   name: "Artiva",
   slug: "artiva",
-  version: "1.6.9",
+  version: "1.7.8",
   sdkVersion: "57.0.0",
   platforms: ["ios", "android", "web"],
   orientation: "portrait",
@@ -38,7 +38,7 @@ export default {
       "VIBRATE"
     ],
     package: "com.fathanemarcos.artiva",
-    versionCode: 82,
+    versionCode: 85,
     googleServicesFile: "./google-services.json"
   },
   web: {
@@ -70,7 +70,7 @@ export default {
   {
     "android": {
       "compileSdkVersion": 36,
-      "targetSdkVersion": 35,
+      "targetSdkVersion": 36,
       "buildToolsVersion": "36.0.0"
     },
     "ios": {

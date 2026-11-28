@@ -102,7 +102,7 @@ const menuItemsBaseConfig: {
 {
   id: "privacy",
   icon: Shield,
-  title: "Politique de confidentialité",
+  title: "Confidentialité & CGU — Artiva",
   subtitleBase: "Comment nous protégeons vos données",
   route: "/(tabs)/PrivacyPolicyScreen" as Href,
 },

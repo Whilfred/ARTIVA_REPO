@@ -383,15 +383,21 @@ export default function TabAccueilScreen() {
         <View style={{ height: 40 }} />
       </ScrollView>
 
-      {/* 🔸 BOUTON WHATSAPP */}
-      <View style={styles.fabContainer}>
-        <Feather
-          name="headphones"
-          size={32}
-          color="#fff"
-          onPress={openWhatsApp}
-        />
-      </View>
+      {/* 🔸 BOUTON MESSAGERIE ASSISTANT */}
+      <TouchableOpacity
+        style={styles.fabContainer}
+        onPress={() => router.push("/messages" as Href)}
+        activeOpacity={0.8}
+      >
+        <Ionicons name="chatbubble-ellipses-outline" size={30} color="#fff" />
+        {unreadNotificationCount > 0 && (
+          <View style={styles.messageBadge}>
+            <DefaultText style={styles.messageBadgeText}>
+              {unreadNotificationCount > 9 ? "9+" : unreadNotificationCount}
+            </DefaultText>
+          </View>
+        )}
+      </TouchableOpacity>
     </>
   );
 }
@@ -501,5 +507,25 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
     elevation: 6,
+  },
+  messageBadge: {
+    position: "absolute",
+    top: -4,
+    right: -4,
+    backgroundColor: "#FF3B30",
+    borderRadius: 10,
+    minWidth: 20,
+    height: 20,
+    justifyContent: "center",
+    alignItems: "center",
+    paddingHorizontal: 4,
+    borderWidth: 2,
+    borderColor: "#fff",
+  },
+  messageBadgeText: {
+    color: "#fff",
+    fontSize: 10,
+    fontWeight: "700",
+    textAlign: "center",
   },
 });

@@ -153,7 +153,7 @@ export default function TabLayout() {
         name="PrivacyPolicyScreen"
         options={{
           href: null,
-          title: 'Politique de confidentialité',
+          title: 'Confidentialité & CGU — Artiva',
         }}
       />
 
