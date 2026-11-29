@@ -16,7 +16,8 @@ import ShippingZonesPage from './pages/ShippingZonesPage';
 import LoyaltyPage from './pages/LoyaltyPage';
 import CampaignsPage from './pages/CampaignsPage';
 import BannersManagementPage from './pages/BannersManagementPage';
-import ClickRemindersPage from './pages/ClickRemindersPage';   // ← NOUVEAU
+import ClickRemindersPage from './pages/ClickRemindersPage';
+import MessagesPage from './pages/MessagesPage'; // ← AJOUT
 import { Mail } from 'lucide-react';
 
 import './App.css';
@@ -26,7 +27,8 @@ import {
   LogOut as LogOutIcon, ShieldCheck, FolderTree, ListOrdered,
   ScanLine as ScanIcon, Menu as MenuIcon, X as XIcon, Ticket, Truck, MapPin, Award,
   Image as ImageIcon,
-  MousePointerClick   // ← NOUVEAU
+  MousePointerClick,
+  MessageSquare // ← AJOUT
 } from 'lucide-react';
 
 
@@ -41,6 +43,7 @@ const Sidebar = ({ handleLogout, isMobileOpen, onCloseMobile }) => {
     { path: "/product-tags", label: "Tags Produits", Icon: Tag },
     { path: "/users", label: "Utilisateurs", Icon: Users },
     { path: "/orders", label: "Commandes", Icon: ListOrdered },
+    { path: "/messages", label: "Messagerie", Icon: MessageSquare }, // ← AJOUT
     { path: "/promo-codes", label: "Codes Promo", Icon: Ticket },
     { path: "/fidelite", label: "Fidélité", Icon: Award },
     { path: "/zones-livraison", label: "Zones de Livraison", Icon: MapPin },
@@ -49,7 +52,7 @@ const Sidebar = ({ handleLogout, isMobileOpen, onCloseMobile }) => {
     { path: "/scan-order", label: "Scanner Commande", Icon: ScanIcon },
     { path: "/campaigns", label: "Campagnes Email", Icon: Mail },
     { path: "/banners", label: "Bannières", Icon: ImageIcon },
-    { path: "/click-reminders", label: "Rappels de clics", Icon: MousePointerClick },   // ← NOUVEAU
+    { path: "/click-reminders", label: "Rappels de clics", Icon: MousePointerClick },
   ];
 
   return (
@@ -156,6 +159,7 @@ function App() {
         <Route path="/categories" element={<ProtectedRoute><CategoryManagementPage /></ProtectedRoute>} />
         <Route path="/users" element={<ProtectedRoute><UserManagementPage /></ProtectedRoute>}/>
         <Route path="/orders" element={<ProtectedRoute><OrderManagementPage /></ProtectedRoute>}/>
+        <Route path="/messages" element={<ProtectedRoute><MessagesPage /></ProtectedRoute>}/> {/* ← AJOUT */}
         <Route path="/promo-codes" element={<ProtectedRoute><PromoCodesPage /></ProtectedRoute>}/>
         <Route path="/fidelite" element={<ProtectedRoute><LoyaltyPage /></ProtectedRoute>}/>
         <Route path="/zones-livraison" element={<ProtectedRoute><ShippingZonesPage /></ProtectedRoute>}/>
@@ -165,7 +169,7 @@ function App() {
         <Route path="*" element={<Navigate to={localStorage.getItem('adminToken') ? "/dashboard" : "/login"} replace />} />
         <Route path="/campaigns" element={<ProtectedRoute><CampaignsPage /></ProtectedRoute>}/>
         <Route path="/banners" element={<ProtectedRoute><BannersManagementPage /></ProtectedRoute>}/>
-        <Route path="/click-reminders" element={<ProtectedRoute><ClickRemindersPage /></ProtectedRoute>}/>   {/* ← NOUVEAU */}
+        <Route path="/click-reminders" element={<ProtectedRoute><ClickRemindersPage /></ProtectedRoute>}/>
       </Routes>
     </Router>
   );
