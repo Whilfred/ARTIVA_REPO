@@ -129,7 +129,7 @@ const notifyAllUsers = async ({ title, body, data = {}, type = 'announcement', l
       }
     }
 
-    console.log(`📢 Broadcast envoyé à ${result.rows.length} utilisateurs (${pushedCount} push réussies, ${failedCount} échecs)`);
+    console.log(`Broadcast envoyé à ${result.rows.length} utilisateurs (${pushedCount} push réussies, ${failedCount} échecs)`);
     return {
       success: true,
       totalUsers: result.rows.length,

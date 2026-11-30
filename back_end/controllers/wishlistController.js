@@ -157,7 +157,7 @@ exports.notifyWishlistUsersOnRestock = async (productId, client) => {
       return;
     }
 
-    console.log(`📢 Produit ${productId} de retour en stock : ${rows.length} utilisateur(s) à notifier`);
+    console.log(`Produit ${productId} de retour en stock : ${rows.length} utilisateur(s) à notifier`);
 
     const productName = rows[0].product_name;
 

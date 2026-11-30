@@ -393,7 +393,7 @@ async function executeCampaignSend(campaignId) {
 
   console.log(`[Campaign ${campaignId}] Envoi à ${pendingRecipients.length} destinataire(s)...`);
 
-  // 📢 NOUVEAU : Notification PUSH à tous les destinataires
+  // NOUVEAU : Notification PUSH à tous les destinataires
   try {
     // Récupérer les tokens FCM des destinataires
     const userIds = pendingRecipients.map(r => r.user_id).filter(Boolean);
@@ -424,7 +424,7 @@ async function executeCampaignSend(campaignId) {
           .substring(0, 150);
 
         const pushResult = await sendMulticastNotification(tokens, {
-          title: `📢 ${pushTitle}`,
+          title: `${pushTitle}`,
           body: previewText || 'Découvrez notre nouvelle offre !',
           data: {
             screen: 'promotions',
@@ -433,7 +433,7 @@ async function executeCampaignSend(campaignId) {
         });
 
         console.log(
-          `📢 Push campagne ${campaignId} envoyée : ${pushResult.successCount}/${tokens.length} succès`
+          `Push campagne ${campaignId} envoyée : ${pushResult.successCount}/${tokens.length} succès`
         );
       } else {
         console.log(`ℹ️ Aucun token FCM pour les destinataires de la campagne ${campaignId}`);

@@ -68,7 +68,7 @@ async function notifyPriceDrop(productId, oldPrice, newPrice, productName, clien
       return;
     }
 
-    console.log(`📢 Produit ${productId} en baisse : ${rows.length} utilisateur(s) à notifier`);
+    console.log(`Produit ${productId} en baisse : ${rows.length} utilisateur(s) à notifier`);
 
     let pushOk = 0;
     let emailOk = 0;
