@@ -1,14 +1,13 @@
 // ARTIVA/back_end/utils/realtime.js
 const webPush = require('web-push');
+const pushSubscriptionService = require('../services/pushSubscriptionService');
 
 let ioInstance = null;
-const adminSockets = new Map(); // adminId -> Set(socketId)
+const adminSockets = new Map(); // adminId (number) -> Set(socketId)
 
-// Initialise Socket.IO et configure VAPID
 function initRealtime(io) {
   ioInstance = io;
 
-  // Configurer VAPID
   webPush.setVapidDetails(
     process.env.VAPID_SUBJECT || 'mailto:admin@artiva.com',
     process.env.VAPID_PUBLIC_KEY,
@@ -17,9 +16,13 @@ function initRealtime(io) {
 
   io.on('connection', (socket) => {
     socket.on('admin_connect', (adminId) => {
-      socket.join(`admin_${adminId}`);
-      if (!adminSockets.has(adminId)) adminSockets.set(adminId, new Set());
-      adminSockets.get(adminId).add(socket.id);
+      const id = Number(adminId);
+      if (!id) return;
+
+      socket.join(`admin_${id}`);
+      if (!adminSockets.has(id)) adminSockets.set(id, new Set());
+      adminSockets.get(id).add(socket.id);
+      console.log(`🔌 Admin ${id} connecté via socket ${socket.id}`);
     });
 
     socket.on('disconnect', () => {
@@ -31,25 +34,25 @@ function initRealtime(io) {
   });
 }
 
-// Vérifie si un admin est en ligne (via Socket.IO)
 function isAdminOnline(adminId) {
-  const sockets = adminSockets.get(adminId);
+  const id = Number(adminId);
+  const sockets = adminSockets.get(id);
   return sockets && sockets.size > 0;
 }
 
-// Envoie une notification à un admin (Socket.IO si en ligne, sinon Web Push)
-async function notifyAdmin(adminId, payload, PushSubscription) {
-  // 1. Socket.IO si en ligne
-  if (ioInstance && isAdminOnline(adminId)) {
-    ioInstance.to(`admin_${adminId}`).emit('new_message', payload);
+async function notifyAdmin(adminId, payload) {
+  const id = Number(adminId);
+  if (!id) return { via: 'none', reason: 'adminId invalide' };
+
+  if (ioInstance && isAdminOnline(id)) {
+    ioInstance.to(`admin_${id}`).emit('new_message', payload);
     return { via: 'socket' };
   }
 
-  // 2. Sinon Web Push
-  if (!PushSubscription) return { via: 'none' };
-
-  const subscriptions = await PushSubscription.find({ adminId });
-  if (!subscriptions || subscriptions.length === 0) return { via: 'none' };
+  const subscriptions = await pushSubscriptionService.getSubscriptions(id);
+  if (!subscriptions || subscriptions.length === 0) {
+    return { via: 'none', reason: 'aucun abonnement push' };
+  }
 
   const pushPayload = JSON.stringify(payload);
   const results = await Promise.allSettled(
@@ -61,12 +64,11 @@ async function notifyAdmin(adminId, payload, PushSubscription) {
     )
   );
 
-  // Nettoyer les abonnements expirés (404 / 410)
   for (let i = 0; i < results.length; i++) {
     if (results[i].status === 'rejected') {
       const statusCode = results[i].reason?.statusCode;
       if (statusCode === 404 || statusCode === 410) {
-        await PushSubscription.deleteOne({ _id: subscriptions[i]._id });
+        await pushSubscriptionService.deleteById(subscriptions[i].id);
       }
     }
   }
@@ -74,4 +76,23 @@ async function notifyAdmin(adminId, payload, PushSubscription) {
   return { via: 'webpush', count: subscriptions.length };
 }
 
-module.exports = { initRealtime, notifyAdmin, isAdminOnline };
+async function notifyAllAdmins(payload) {
+  const db = require('../config/db');
+  try {
+    const result = await db.query('SELECT id FROM admin');
+    const adminIds = result.rows.map((r) => r.id);
+    if (adminIds.length === 0) return { via: 'none' };
+
+    const results = [];
+    for (const id of adminIds) {
+      const r = await notifyAdmin(id, payload);
+      results.push({ adminId: id, ...r });
+    }
+    return { via: 'all', results };
+  } catch (err) {
+    console.error('Erreur notifyAllAdmins:', err);
+    return { via: 'none', error: err.message };
+  }
+}
+
+module.exports = { initRealtime, notifyAdmin, notifyAllAdmins, isAdminOnline };

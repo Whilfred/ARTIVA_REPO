@@ -3,7 +3,6 @@ const express = require('express');
 const router = express.Router();
 const pushSubscriptionService = require('../services/pushSubscriptionService');
 
-// GET /api/push/vapid-public-key
 router.get('/vapid-public-key', (req, res) => {
   if (!process.env.VAPID_PUBLIC_KEY) {
     return res.status(500).json({ error: 'VAPID non configuré' });
@@ -11,7 +10,6 @@ router.get('/vapid-public-key', (req, res) => {
   res.json({ publicKey: process.env.VAPID_PUBLIC_KEY });
 });
 
-// POST /api/push/subscribe
 router.post('/subscribe', async (req, res) => {
   try {
     const { adminId, subscription } = req.body;
@@ -26,7 +24,6 @@ router.post('/subscribe', async (req, res) => {
   }
 });
 
-// POST /api/push/unsubscribe
 router.post('/unsubscribe', async (req, res) => {
   try {
     const { endpoint } = req.body;
