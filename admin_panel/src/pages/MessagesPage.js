@@ -5,7 +5,11 @@ import { Link, useNavigate } from 'react-router-dom';
 import { API_BASE_URL } from '../config';
 import UserOrdersModal from '../components/UserOrdersModal';
 import { io } from 'socket.io-client';
-import { registerServiceWorker, requestPermissionAndSubscribe } from '../services/pushService';
+import {
+  registerServiceWorker,
+  requestPermissionAndSubscribe,
+  unsubscribePush,
+} from '../services/pushService';
 import './MessagesPage.css';
 
 function MessagesPage() {
@@ -30,10 +34,11 @@ function MessagesPage() {
   const [allUsers, setAllUsers] = useState([]);
   const [loadingUsers, setLoadingUsers] = useState(false);
 
-  // État de la permission push
+  // État push
   const [pushPermission, setPushPermission] = useState(
     typeof Notification !== 'undefined' ? Notification.permission : 'unsupported'
   );
+  const [pushSubscribed, setPushSubscribed] = useState(false);
   const [pushActivating, setPushActivating] = useState(false);
 
   const adminToken = localStorage.getItem('adminToken');
@@ -41,7 +46,6 @@ function MessagesPage() {
   const messagesEndRef = useRef(null);
   const prevMessagesLengthRef = useRef(0);
 
-  // URL de base pour Socket.IO (sans /api)
   const SOCKET_URL = API_BASE_URL.replace(/\/api\/?$/, '');
 
   const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
@@ -50,6 +54,22 @@ function MessagesPage() {
     const handleResize = () => setIsMobile(window.innerWidth <= 768);
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  // =============================================================================
+  // Vérifier si un abonnement push existe déjà dans le navigateur
+  // =============================================================================
+  useEffect(() => {
+    (async () => {
+      if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
+      try {
+        const reg = await navigator.serviceWorker.ready;
+        const sub = await reg.pushManager.getSubscription();
+        setPushSubscribed(!!sub);
+      } catch (e) {
+        console.warn('Vérif abonnement push:', e);
+      }
+    })();
   }, []);
 
   // =============================================================================
@@ -143,7 +163,7 @@ function MessagesPage() {
   }, [messages.length]);
 
   // =============================================================================
-  // Socket.IO (temps réel) — AJOUT
+  // Socket.IO (temps réel)
   // =============================================================================
   const selectedUserIdRef = useRef(selectedUserId);
   useEffect(() => { selectedUserIdRef.current = selectedUserId; }, [selectedUserId]);
@@ -164,7 +184,6 @@ function MessagesPage() {
       return;
     }
 
-    // Connexion Socket.IO
     const socket = io(SOCKET_URL, { transports: ['websocket'] });
 
     socket.on('connect', () => {
@@ -207,17 +226,16 @@ function MessagesPage() {
       }
     });
 
-    // Enregistrer le Service Worker (SANS demander la permission push)
     registerServiceWorker().catch(err => console.error('Erreur SW:', err));
 
     return () => {
       socket.off('new_message');
       socket.disconnect();
     };
-  }, [adminToken]); // une seule fois au montage
+  }, [adminToken]);
 
   // =============================================================================
-  // Activer les notifications push (appelé par un clic utilisateur)
+  // Activer / réinitialiser les notifications push
   // =============================================================================
   const handleEnablePush = async () => {
     setPushActivating(true);
@@ -234,8 +252,18 @@ function MessagesPage() {
       }
 
       await registerServiceWorker();
+
+      // Si un abonnement existe déjà, on le supprime d'abord pour repartir propre
+      const reg = await navigator.serviceWorker.ready;
+      const existing = await reg.pushManager.getSubscription();
+      if (existing) {
+        console.log('Abonnement existant trouvé, suppression avant ré-abonnement...');
+        await unsubscribePush();
+      }
+
       const sub = await requestPermissionAndSubscribe(adminId);
       setPushPermission(typeof Notification !== 'undefined' ? Notification.permission : 'unsupported');
+      setPushSubscribed(!!sub);
 
       if (sub) {
         alert('✅ Notifications activées !');
@@ -244,6 +272,20 @@ function MessagesPage() {
       }
     } catch (err) {
       console.error('Erreur activation push:', err);
+      alert('Erreur : ' + err.message);
+    } finally {
+      setPushActivating(false);
+    }
+  };
+
+  const handleUnsubscribePush = async () => {
+    setPushActivating(true);
+    try {
+      await unsubscribePush();
+      setPushSubscribed(false);
+      alert('Notifications désactivées sur cet appareil.');
+    } catch (err) {
+      console.error('Erreur désabonnement:', err);
       alert('Erreur : ' + err.message);
     } finally {
       setPushActivating(false);
@@ -365,7 +407,9 @@ function MessagesPage() {
     <div className="messages-page">
       <div className="page-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
         <h1 style={{ margin: 0 }}>Messagerie</h1>
-        {pushPermission !== 'granted' && (
+
+        <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+          {/* Bouton activer / réinitialiser */}
           <button
             onClick={handleEnablePush}
             disabled={pushActivating}
@@ -381,15 +425,42 @@ function MessagesPage() {
               opacity: pushActivating ? 0.6 : 1,
             }}
           >
-            {pushActivating ? '⏳ Activation...' : '🔔 Activer les notifications'}
+            {pushActivating
+              ? '⏳ Traitement...'
+              : pushSubscribed
+              ? '🔄 Réinitialiser les notifications'
+              : '🔔 Activer les notifications'}
           </button>
-        )}
-        {pushPermission === 'granted' && (
-          <span style={{ fontSize: '13px', color: '#22c55e', fontWeight: '600' }}>
-            ✅ Notifications activées
-          </span>
-        )}
+
+          {/* Bouton désabonner si abonné */}
+          {pushSubscribed && (
+            <button
+              onClick={handleUnsubscribePush}
+              disabled={pushActivating}
+              style={{
+                padding: '8px 16px',
+                background: '#e2e8f0',
+                color: '#1a202c',
+                border: 'none',
+                borderRadius: '8px',
+                cursor: pushActivating ? 'not-allowed' : 'pointer',
+                fontWeight: 'bold',
+                fontSize: '13px',
+              }}
+            >
+              🚫 Se désabonner
+            </button>
+          )}
+
+          {/* Statut */}
+          {pushSubscribed && pushPermission === 'granted' && (
+            <span style={{ fontSize: '13px', color: '#22c55e', fontWeight: '600' }}>
+              ✅ Notifications activées
+            </span>
+          )}
+        </div>
       </div>
+
       <Link to="/dashboard" className="back-link">← Retour au Tableau de Bord</Link>
       {error && <p className="error-message">{error}</p>}
 

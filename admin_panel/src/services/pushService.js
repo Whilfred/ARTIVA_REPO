@@ -118,3 +118,34 @@ const permission = await Notification.requestPermission();
 
   return await subscribeToPush(adminId);
 }
+
+// Désabonne l'admin (supprime l'abonnement navigateur + en base)
+export async function unsubscribePush() {
+  if (!('serviceWorker' in navigator)) return false;
+
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription();
+
+    if (sub) {
+      const endpoint = sub.endpoint;
+      await sub.unsubscribe();
+
+      // Supprimer en base
+      try {
+        await fetch(`${API_BASE_URL}/push/unsubscribe`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ endpoint })
+        });
+      } catch (err) {
+        console.error('Erreur suppression backend:', err);
+      }
+      console.log('Abonnement push supprimé');
+    }
+    return true;
+  } catch (err) {
+    console.error('Erreur désabonnement push:', err);
+    return false;
+  }
+}
