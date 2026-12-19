@@ -180,21 +180,19 @@ async function notifyUserLogin(userId, userName, userEmail, isFirstLogin, previo
     } catch (emailError) {
       console.error(`❌ Erreur email admin ${ADMIN_NOTIFY_EMAIL}:`, emailError.message);
     }
-
-    // 🔔 Notification ADMIN via Web Push (toutes connexions admin)
+    // 🔔 ADMIN NOTIFICATION: User Login
     try {
       await notifyAllAdmins({
-        title: isFirstLogin ? '🎉 Nouvel utilisateur inscrit' : '🔐 Nouvelle connexion',
-        body: `${userName} (${userEmail})${isFirstLogin ? ' vient de créer un compte' : ' s\'est connecté'}`,
+        title: 'Admin Alert — User Login',
+        body: `${userName} (${userEmail}) just logged in`,
         userId,
         url: `/users?user=${userId}`,
-        type: isFirstLogin ? 'new_user' : 'login',
+        type: 'login',
       });
-      console.log(`🔔 Notification admin (connexion user ${userId}) envoyée`);
+      console.log(`🔔 Admin notification (user login ${userId}) sent`);
     } catch (notifErr) {
-      console.error('❌ Erreur notif admin connexion:', notifErr.message);
+      console.error('❌ Admin notification error (login):', notifErr.message);
     }
-
     // Push FCM admin existant (conservé)
     try {
       const notifyUserResult = await db.query(
@@ -335,20 +333,19 @@ const registerUser = async (req, res) => {
       console.error('Erreur log user_register:', logErr.message);
     }
 
-    // 🔔 Notification ADMIN : nouvel utilisateur inscrit
+    // 🔔 ADMIN NOTIFICATION: New User Registered
     try {
       await notifyAllAdmins({
-        title: '👤 Nouvel utilisateur inscrit',
+        title: 'Admin Alert — New User',
         body: `${user.name} (${user.email})`,
         userId: user.id,
         url: `/users?user=${user.id}`,
         type: 'new_user',
       });
-      console.log(`🔔 Notification admin (nouvel utilisateur ${user.id}) envoyée`);
+      console.log(`🔔 Admin notification (new user ${user.id}) sent`);
     } catch (notifErr) {
-      console.error('❌ Erreur notif admin inscription:', notifErr.message);
+      console.error('❌ Admin notification error (new user):', notifErr.message);
     }
-
     try {
       await Promise.all([
         sendWelcomeEmail(email, name),
@@ -562,20 +559,19 @@ const googleAuth = async (req, res) => {
         console.error('Erreur log user_register (Google):', logErr.message);
       }
 
-      // 🔔 Notification ADMIN : nouvel utilisateur inscrit via Google
+      // 🔔 ADMIN NOTIFICATION: New User Registered (Google)
       try {
         await notifyAllAdmins({
-          title: '👤 Nouvel utilisateur inscrit',
+          title: 'Admin Alert — New User',
           body: `${user.name} (${user.email}) — via Google`,
           userId: user.id,
           url: `/users?user=${user.id}`,
           type: 'new_user',
         });
-        console.log(`🔔 Notification admin (nouvel utilisateur Google ${user.id}) envoyée`);
+        console.log(`🔔 Admin notification (new user Google ${user.id}) sent`);
       } catch (notifErr) {
-        console.error('❌ Erreur notif admin inscription Google:', notifErr.message);
+        console.error('❌ Admin notification error (new user Google):', notifErr.message);
       }
-
       try {
         await Promise.all([
           sendWelcomeEmail(email, user.name),

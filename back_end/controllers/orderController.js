@@ -312,20 +312,20 @@ exports.createOrder = async (req, res) => {
       `${avantageGagne ? ' | 🎁 avantage livraison acquis' : ''}`
     );
 
-    // 🔔 Notification ADMIN : nouvelle commande
+    // 🔔 ADMIN NOTIFICATION: New Order
     try {
       const userName = req.user.name || req.user.email || `User ${userId}`;
       await notifyAllAdmins({
-        title: '🛒 Nouvelle commande',
-        body: `${userName} — ${createdOrder.order_number} — ${finalTotalAmount.toLocaleString('fr-FR')} ${finalCurrency}`,
+        title: 'Admin Alert — New Order',
+        body: `${userName} — ${createdOrder.order_number} — ${finalTotalAmount.toLocaleString('en-US')} ${finalCurrency}`,
         userId,
         orderId: createdOrder.id,
         url: `/orders?order=${createdOrder.id}`,
         type: 'new_order',
       });
-      console.log(`🔔 Notification admin (nouvelle commande) envoyée`);
+      console.log(`🔔 Admin notification (new order) sent`);
     } catch (notifErr) {
-      console.error('❌ Erreur notif admin nouvelle commande:', notifErr.message);
+      console.error('❌ Admin notification error (new order):', notifErr.message);
     }
 
     // 📝 Logger l'activité : création de commande
@@ -652,33 +652,32 @@ exports.updateOrderStatusAdmin = async (req, res) => {
 
     await client.query('COMMIT');
 
-    // 🔔 Notification ADMIN : changement de statut
+    // 🔔 ADMIN NOTIFICATION: Order Status Changed
     try {
       const statusLabels = {
-        processing: 'En préparation',
-        shipped: 'Expédiée',
-        delivered: 'Livrée',
-        cancelled: 'Annulée',
-        paid: 'Payée',
-        refunded: 'Remboursée',
-        failed: 'Échouée',
-        pending: 'En attente',
-        awaiting_payment: 'En attente de paiement',
+        processing: 'Processing',
+        shipped: 'Shipped',
+        delivered: 'Delivered',
+        cancelled: 'Cancelled',
+        paid: 'Paid',
+        refunded: 'Refunded',
+        failed: 'Failed',
+        pending: 'Pending',
+        awaiting_payment: 'Awaiting payment',
       };
       const label = statusLabels[newStatus] || newStatus;
 
       await notifyAllAdmins({
-        title: '📦 Statut commande modifié',
-        body: `Commande ${updatedOrder.order_number} → ${label}`,
+        title: 'Admin Alert — Order Status',
+        body: `Order ${updatedOrder.order_number} → ${label}`,
         orderId: updatedOrder.id,
         url: `/orders?order=${updatedOrder.id}`,
         type: 'order_status',
       });
-      console.log(`🔔 Notification admin (statut ${newStatus}) envoyée`);
+      console.log(`🔔 Admin notification (status ${newStatus}) sent`);
     } catch (notifErr) {
-      console.error('❌ Erreur notif admin statut:', notifErr.message);
+      console.error('❌ Admin notification error (status):', notifErr.message);
     }
-
     // 📝 Logger l'activité : changement de statut
     try {
       await logActivity({
