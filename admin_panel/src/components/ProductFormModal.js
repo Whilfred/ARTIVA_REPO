@@ -1,7 +1,48 @@
 // admin_panel/src/components/ProductFormModal.js
 import React, { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
+import ReactQuill, { Quill } from 'react-quill-new';
+import 'react-quill-new/dist/quill.snow.css';
 import './ProductFormModal.css';
+
+// ---------------------------------------------------------------------------
+// Configuration de l'éditeur de texte enrichi (hors du composant pour éviter
+// que l'éditeur ne perde le focus à chaque rendu)
+// ---------------------------------------------------------------------------
+
+// Tailles de police en pixels (au lieu de small/large/huge)
+const Size = Quill.import('attributors/style/size');
+Size.whitelist = ['12px', '14px', '16px', '18px', '24px', '32px', '48px'];
+Quill.register(Size, true);
+
+// Alignement via style inline (pas de classes CSS), pour que le rendu
+// soit identique côté boutique sans avoir besoin du CSS de Quill
+const Align = Quill.import('attributors/style/align');
+Quill.register(Align, true);
+
+const quillModules = {
+  toolbar: [
+    [{ size: Size.whitelist }],
+    ['bold', 'italic', 'underline', 'strike'],
+    [{ color: [] }, { background: [] }],
+    [{ align: [] }],
+    [{ list: 'ordered' }, { list: 'bullet' }],
+    ['link'],
+    ['clean']
+  ]
+};
+
+const quillFormats = [
+  'size', 'bold', 'italic', 'underline', 'strike',
+  'color', 'background', 'align', 'list', 'bullet', 'link'
+];
+
+// Les anciennes descriptions sont du texte brut : on convertit les \n en <br>
+// pour qu'elles s'affichent correctement dans l'éditeur.
+const toHtml = (text) => {
+  if (!text) return '';
+  return /<[a-z][\s\S]*>/i.test(text) ? text : text.replace(/\n/g, '<br>');
+};
 
 function ProductFormModal({ isOpen, onClose, onSave, productToEdit, apiBaseUrl, adminToken, allCategories }) {
   const initialImageState = { image_url: '', alt_text: '', is_primary: false, display_order: 0 };
@@ -22,43 +63,43 @@ function ProductFormModal({ isOpen, onClose, onSave, productToEdit, apiBaseUrl, 
   const [isFetchingFullProduct, setIsFetchingFullProduct] = useState(false);
 
   // Create formData from a full product object (expects product.images array)
-const buildFormDataFromFullProduct = useCallback((prod) => {
-  const imagesFromProd = (prod.images || []).map((img, idx) => ({
-    ...img,
-    image_url: img.image_url || '',
-    alt_text: img.alt_text || '',
-    is_primary: Boolean(img.is_primary),
-    display_order: img.display_order !== undefined ? img.display_order : 0,
-    temp_id: img.temp_id || `img-${idx}-${Date.now()}`
-  }));
+  const buildFormDataFromFullProduct = useCallback((prod) => {
+    const imagesFromProd = (prod.images || []).map((img, idx) => ({
+      ...img,
+      image_url: img.image_url || '',
+      alt_text: img.alt_text || '',
+      is_primary: Boolean(img.is_primary),
+      display_order: img.display_order !== undefined ? img.display_order : 0,
+      temp_id: img.temp_id || `img-${idx}-${Date.now()}`
+    }));
 
-  if ((imagesFromProd.length === 0) && prod.image_url) {
-    imagesFromProd.push({
-      id: undefined,
-      image_url: prod.image_url,
-      alt_text: '',
-      is_primary: true,
-      display_order: 0,
-      temp_id: `img-0-${Date.now()}`
-    });
-  }
+    if ((imagesFromProd.length === 0) && prod.image_url) {
+      imagesFromProd.push({
+        id: undefined,
+        image_url: prod.image_url,
+        alt_text: '',
+        is_primary: true,
+        display_order: 0,
+        temp_id: `img-0-${Date.now()}`
+      });
+    }
 
-  return {
-    name: prod.name || '',
-    description: prod.description || '',
-    price: prod.price !== undefined ? String(prod.price) : '',
-    stock: prod.stock !== undefined ? String(prod.stock) : '',
-    image_url: prod.image_url || '',
-    sku: prod.sku || '',
-    is_published: prod.is_published || false,
-    category_ids: prod.category_ids || [],
-    tag_ids: prod.tag_ids || [],
-    images: imagesFromProd.length > 0 ? imagesFromProd : [{ ...initialImageState, temp_id: `img-0-${Date.now()}` }],
-    videos: (prod.videos && Array.isArray(prod.videos) && prod.videos.length > 0) 
-              ? prod.videos 
-              : (prod.video_url ? [prod.video_url] : [''])
-  };
-}, []);
+    return {
+      name: prod.name || '',
+      description: toHtml(prod.description),
+      price: prod.price !== undefined ? String(prod.price) : '',
+      stock: prod.stock !== undefined ? String(prod.stock) : '',
+      image_url: prod.image_url || '',
+      sku: prod.sku || '',
+      is_published: prod.is_published || false,
+      category_ids: prod.category_ids || [],
+      tag_ids: prod.tag_ids || [],
+      images: imagesFromProd.length > 0 ? imagesFromProd : [{ ...initialImageState, temp_id: `img-0-${Date.now()}` }],
+      videos: (prod.videos && Array.isArray(prod.videos) && prod.videos.length > 0)
+        ? prod.videos
+        : (prod.video_url ? [prod.video_url] : [''])
+    };
+  }, []);
 
   // fetch tags options
   const fetchTags = useCallback(async () => {
@@ -169,6 +210,13 @@ const buildFormDataFromFullProduct = useCallback((prod) => {
     setFormData(prev => ({ ...prev, [name]: type === 'checkbox' ? checked : value }));
   };
 
+  // Description (éditeur de texte enrichi)
+  const handleDescriptionChange = (html) => {
+    // Quill renvoie '<p><br></p>' quand l'éditeur est vide
+    const cleaned = html === '<p><br></p>' ? '' : html;
+    setFormData(prev => ({ ...prev, description: cleaned }));
+  };
+
   const handleMultiSelectChange = (type, id) => {
     const idNum = parseInt(id, 10);
     setFormData(prev => {
@@ -256,10 +304,17 @@ const buildFormDataFromFullProduct = useCallback((prod) => {
               <input type="text" name="name" id="modal-name" value={formData.name} onChange={handleChange} required />
             </div>
 
-            {/* Description */}
+            {/* Description (éditeur de texte enrichi) */}
             <div className="form-group">
-              <label htmlFor="modal-description">Description :</label>
-              <textarea name="description" id="modal-description" value={formData.description} onChange={handleChange} />
+              <label>Description :</label>
+              <ReactQuill
+                theme="snow"
+                value={formData.description}
+                onChange={handleDescriptionChange}
+                modules={quillModules}
+                formats={quillFormats}
+                placeholder="Décrivez le produit..."
+              />
             </div>
 
             {/* Prix & Stock */}

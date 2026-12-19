@@ -4,6 +4,8 @@ import axios from 'axios';
 import { Link, useNavigate } from 'react-router-dom';
 import { API_BASE_URL } from '../config';
 import UserOrdersModal from '../components/UserOrdersModal';
+import { io } from 'socket.io-client'; // ← AJOUT
+import { registerServiceWorker, subscribeToPush } from '../services/pushService'; // ← AJOUT
 import './MessagesPage.css';
 
 function MessagesPage() {
@@ -32,6 +34,9 @@ function MessagesPage() {
   const navigate = useNavigate();
   const messagesEndRef = useRef(null);
   const prevMessagesLengthRef = useRef(0);
+
+  // URL de base pour Socket.IO (sans /api)
+  const SOCKET_URL = API_BASE_URL.replace(/\/api\/?$/, '');
 
   const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
 
@@ -130,6 +135,87 @@ function MessagesPage() {
     }
     prevMessagesLengthRef.current = messages.length;
   }, [messages.length]);
+
+  // =============================================================================
+  // Socket.IO + Web Push (notifications temps réel) — AJOUT
+  // =============================================================================
+  const selectedUserIdRef = useRef(selectedUserId);
+  useEffect(() => { selectedUserIdRef.current = selectedUserId; }, [selectedUserId]);
+
+  useEffect(() => {
+    if (!adminToken) return;
+
+    let adminId = null;
+    try {
+      const adminUser = JSON.parse(localStorage.getItem('adminUser') || '{}');
+      adminId = adminUser.id || null;
+    } catch (e) {
+      console.error('adminUser invalide dans localStorage');
+    }
+
+    if (!adminId) {
+      console.warn('adminId introuvable, Socket.IO/push désactivés');
+      return;
+    }
+
+    // 1. Connexion Socket.IO
+    const socket = io(SOCKET_URL, { transports: ['websocket'] });
+
+    socket.on('connect', () => {
+      console.log('🔌 Socket.IO connecté:', socket.id);
+      socket.emit('admin_connect', adminId);
+    });
+
+    socket.on('new_message', (data) => {
+      console.log('🔔 Nouveau message en temps réel:', data);
+
+      setConversations((prev) => {
+        const exists = prev.find((c) => c.user_id === data.userId);
+        const nowIso = new Date().toISOString();
+        if (exists) {
+          return prev.map((c) =>
+            c.user_id === data.userId
+              ? {
+                  ...c,
+                  last_message: data.body,
+                  last_message_at: nowIso,
+                  unread_count: (c.unread_count || 0) + 1,
+                }
+              : c
+          );
+        }
+        return [
+          {
+            user_id: data.userId,
+            name: data.title,
+            last_message: data.body,
+            last_message_at: nowIso,
+            unread_count: 1,
+          },
+          ...prev,
+        ];
+      });
+
+      if (selectedUserIdRef.current === data.userId) {
+        fetchMessages(selectedUserIdRef.current, true);
+      }
+    });
+
+    // 2. Enregistrer le Service Worker + abonnement push
+    (async () => {
+      try {
+        await registerServiceWorker();
+        await subscribeToPush(adminId);
+      } catch (err) {
+        console.error('Erreur inscription push:', err);
+      }
+    })();
+
+    return () => {
+      socket.off('new_message');
+      socket.disconnect();
+    };
+  }, [adminToken]); // une seule fois au montage
 
   // =============================================================================
   // Charger tous les utilisateurs (pour la recherche)
