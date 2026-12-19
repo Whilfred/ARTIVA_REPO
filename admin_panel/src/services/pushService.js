@@ -1,3 +1,4 @@
+// admin_panel/src/services/pushService.js
 import { API_BASE_URL } from '../config';
 
 // Convertit une clé VAPID base64 en Uint8Array (requis par pushManager)
@@ -28,17 +29,22 @@ export async function registerServiceWorker() {
   }
 }
 
-// Demande la permission + abonne l'admin aux notifications push
+// Abonne l'admin aux notifications push (sans demander la permission)
+// ⚠️ La permission doit avoir été demandée AVANT via requestPermissionAndSubscribe()
 export async function subscribeToPush(adminId) {
   if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
     console.warn('Push non supporté par ce navigateur');
     return null;
   }
 
-  // 1. Demander la permission
-  const permission = await Notification.requestPermission();
-  if (permission !== 'granted') {
-    console.warn('Permission notifications refusée');
+  // 1. Vérifier la permission SANS la demander
+  if (Notification.permission === 'denied') {
+    console.warn('Permission notifications refusée (denied)');
+    return null;
+  }
+
+  if (Notification.permission === 'default') {
+    console.warn('Permission notifications non accordée (default) — demande un clic utilisateur');
     return null;
   }
 
@@ -94,4 +100,21 @@ export async function subscribeToPush(adminId) {
   }
 
   return subscription;
+}
+
+// ⚠️ À appeler UNIQUEMENT depuis un clic utilisateur (bouton)
+// Demande la permission puis abonne
+export async function requestPermissionAndSubscribe(adminId) {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+    alert('Les notifications push ne sont pas supportées par ce navigateur.');
+    return null;
+  }
+
+const permission = await Notification.requestPermission();
+  if (permission !== 'granted') {
+    alert('Permission de notifications refusée. Activez-la dans les paramètres du navigateur.');
+    return null;
+  }
+
+  return await subscribeToPush(adminId);
 }

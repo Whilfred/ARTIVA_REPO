@@ -4,8 +4,8 @@ import axios from 'axios';
 import { Link, useNavigate } from 'react-router-dom';
 import { API_BASE_URL } from '../config';
 import UserOrdersModal from '../components/UserOrdersModal';
-import { io } from 'socket.io-client'; // ← AJOUT
-import { registerServiceWorker, subscribeToPush } from '../services/pushService'; // ← AJOUT
+import { io } from 'socket.io-client';
+import { registerServiceWorker, requestPermissionAndSubscribe } from '../services/pushService';
 import './MessagesPage.css';
 
 function MessagesPage() {
@@ -29,6 +29,12 @@ function MessagesPage() {
   const [searchUserQuery, setSearchUserQuery] = useState('');
   const [allUsers, setAllUsers] = useState([]);
   const [loadingUsers, setLoadingUsers] = useState(false);
+
+  // État de la permission push
+  const [pushPermission, setPushPermission] = useState(
+    typeof Notification !== 'undefined' ? Notification.permission : 'unsupported'
+  );
+  const [pushActivating, setPushActivating] = useState(false);
 
   const adminToken = localStorage.getItem('adminToken');
   const navigate = useNavigate();
@@ -137,7 +143,7 @@ function MessagesPage() {
   }, [messages.length]);
 
   // =============================================================================
-  // Socket.IO + Web Push (notifications temps réel) — AJOUT
+  // Socket.IO (temps réel) — AJOUT
   // =============================================================================
   const selectedUserIdRef = useRef(selectedUserId);
   useEffect(() => { selectedUserIdRef.current = selectedUserId; }, [selectedUserId]);
@@ -154,11 +160,11 @@ function MessagesPage() {
     }
 
     if (!adminId) {
-      console.warn('adminId introuvable, Socket.IO/push désactivés');
+      console.warn('adminId introuvable, Socket.IO désactivé');
       return;
     }
 
-    // 1. Connexion Socket.IO
+    // Connexion Socket.IO
     const socket = io(SOCKET_URL, { transports: ['websocket'] });
 
     socket.on('connect', () => {
@@ -201,21 +207,48 @@ function MessagesPage() {
       }
     });
 
-    // 2. Enregistrer le Service Worker + abonnement push
-    (async () => {
-      try {
-        await registerServiceWorker();
-        await subscribeToPush(adminId);
-      } catch (err) {
-        console.error('Erreur inscription push:', err);
-      }
-    })();
+    // Enregistrer le Service Worker (SANS demander la permission push)
+    registerServiceWorker().catch(err => console.error('Erreur SW:', err));
 
     return () => {
       socket.off('new_message');
       socket.disconnect();
     };
   }, [adminToken]); // une seule fois au montage
+
+  // =============================================================================
+  // Activer les notifications push (appelé par un clic utilisateur)
+  // =============================================================================
+  const handleEnablePush = async () => {
+    setPushActivating(true);
+    try {
+      let adminId = null;
+      try {
+        const adminUser = JSON.parse(localStorage.getItem('adminUser') || '{}');
+        adminId = adminUser.id || null;
+      } catch (e) {}
+
+      if (!adminId) {
+        alert('Admin non identifié.');
+        return;
+      }
+
+      await registerServiceWorker();
+      const sub = await requestPermissionAndSubscribe(adminId);
+      setPushPermission(typeof Notification !== 'undefined' ? Notification.permission : 'unsupported');
+
+      if (sub) {
+        alert('✅ Notifications activées !');
+      } else {
+        alert('❌ Impossible d\'activer les notifications (permission refusée ou navigateur non compatible).');
+      }
+    } catch (err) {
+      console.error('Erreur activation push:', err);
+      alert('Erreur : ' + err.message);
+    } finally {
+      setPushActivating(false);
+    }
+  };
 
   // =============================================================================
   // Charger tous les utilisateurs (pour la recherche)
@@ -330,7 +363,33 @@ function MessagesPage() {
 
   return (
     <div className="messages-page">
-      <div className="page-header"><h1>Messagerie</h1></div>
+      <div className="page-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
+        <h1 style={{ margin: 0 }}>Messagerie</h1>
+        {pushPermission !== 'granted' && (
+          <button
+            onClick={handleEnablePush}
+            disabled={pushActivating}
+            style={{
+              padding: '8px 16px',
+              background: '#FF6A00',
+              color: '#fff',
+              border: 'none',
+              borderRadius: '8px',
+              cursor: pushActivating ? 'not-allowed' : 'pointer',
+              fontWeight: 'bold',
+              fontSize: '13px',
+              opacity: pushActivating ? 0.6 : 1,
+            }}
+          >
+            {pushActivating ? '⏳ Activation...' : '🔔 Activer les notifications'}
+          </button>
+        )}
+        {pushPermission === 'granted' && (
+          <span style={{ fontSize: '13px', color: '#22c55e', fontWeight: '600' }}>
+            ✅ Notifications activées
+          </span>
+        )}
+      </div>
       <Link to="/dashboard" className="back-link">← Retour au Tableau de Bord</Link>
       {error && <p className="error-message">{error}</p>}
 
