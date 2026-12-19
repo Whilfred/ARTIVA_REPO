@@ -44,14 +44,20 @@ async function notifyAdmin(adminId, payload) {
   const id = Number(adminId);
   if (!id) return { via: 'none', reason: 'adminId invalide' };
 
+  // 1. Socket.IO si en ligne (temps réel dans l'interface)
+  let viaSocket = false;
   if (ioInstance && isAdminOnline(id)) {
     ioInstance.to(`admin_${id}`).emit('new_message', payload);
-    return { via: 'socket' };
+    viaSocket = true;
   }
 
+  // 2. Web Push TOUJOURS (notification système même si onglet ouvert)
   const subscriptions = await pushSubscriptionService.getSubscriptions(id);
   if (!subscriptions || subscriptions.length === 0) {
-    return { via: 'none', reason: 'aucun abonnement push' };
+    return {
+      via: viaSocket ? 'socket' : 'none',
+      reason: 'aucun abonnement push'
+    };
   }
 
   const pushPayload = JSON.stringify(payload);
@@ -64,16 +70,27 @@ async function notifyAdmin(adminId, payload) {
     )
   );
 
+  // Log + nettoyage des abonnements expirés (404 / 410)
   for (let i = 0; i < results.length; i++) {
     if (results[i].status === 'rejected') {
       const statusCode = results[i].reason?.statusCode;
+      console.error(
+        `❌ WebPush échec sub ${subscriptions[i].id} (status ${statusCode}):`,
+        results[i].reason?.body || results[i].reason?.message
+      );
       if (statusCode === 404 || statusCode === 410) {
         await pushSubscriptionService.deleteById(subscriptions[i].id);
       }
+    } else {
+      console.log(`✅ WebPush envoyé à sub ${subscriptions[i].id}`);
     }
   }
 
-  return { via: 'webpush', count: subscriptions.length };
+  return {
+    via: viaSocket ? 'both' : 'webpush',
+    socket: viaSocket,
+    webpush: subscriptions.length
+  };
 }
 
 async function notifyAllAdmins(payload) {
