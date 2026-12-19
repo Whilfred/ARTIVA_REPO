@@ -110,7 +110,7 @@ export default function ShoppingGuideScreen() {
           </View>
           <View style={styles.infoTextContainer}>
             <Text style={[styles.infoText, { color: colors.subtleText }]}>
-              <Text style={{ fontWeight: 'bold', color: colors.text }}>Moins de 30 000 FCFA :</Text>
+              <Text style={{ fontWeight: 'bold', color: colors.text }}>Moins de 15 000 FCFA :</Text>
               {'\n'}Paiement à la livraison
             </Text>
           </View>
@@ -122,7 +122,7 @@ export default function ShoppingGuideScreen() {
           </View>
           <View style={styles.infoTextContainer}>
             <Text style={[styles.infoText, { color: colors.subtleText }]}>
-              <Text style={{ fontWeight: 'bold', color: colors.text }}>Plus de 30 000 FCFA :</Text>
+              <Text style={{ fontWeight: 'bold', color: colors.text }}>Plus de 15 000 FCFA :</Text>
               {'\n'}Paiement par transfert (Mobile Money, carte bancaire, virement, etc.)
             </Text>
           </View>

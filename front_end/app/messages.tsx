@@ -1,5 +1,5 @@
 // ARTIVA/front_end/app/messages.tsx
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import {
   StyleSheet,
   View,
@@ -7,13 +7,13 @@ import {
   FlatList,
   TextInput,
   TouchableOpacity,
-  KeyboardAvoidingView,
+  Keyboard,
   Platform,
   ActivityIndicator,
-  SafeAreaView,
 } from "react-native";
 import { useRouter, Stack } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "../context/AuthContext";
 import Colors from "../constants/Colors";
 import { API_BASE_URL } from "../constants/Api";
@@ -27,9 +27,57 @@ interface Message {
   created_at: string;
 }
 
+// Un élément de la liste : soit un séparateur de jour, soit un message.
+type ListItem =
+  | { type: "date"; key: string; label: string }
+  | { type: "message"; key: string; message: Message };
+
+// =============================================================================
+// Dates : noms en français écrits à la main (ne dépend pas du support Intl
+// de l'appareil, qui varie sur Android)
+// =============================================================================
+const JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
+const MOIS = [
+  "janvier", "février", "mars", "avril", "mai", "juin",
+  "juillet", "août", "septembre", "octobre", "novembre", "décembre",
+];
+
+// "2026-12-03 18:20:00" (format SQL) n'est pas lu partout de la même façon :
+// on le met au format ISO avant de créer la date.
+const parseDate = (value: string): Date => {
+  const d = new Date(value);
+  if (!isNaN(d.getTime())) return d;
+  return new Date(value.replace(" ", "T"));
+};
+
+// Clé du jour dans le fuseau de l'appareil (sert à regrouper les messages)
+const dayKey = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+
+const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+
+// "Aujourd'hui", "Hier", "Lundi 30 novembre", "Mardi 12 mars 2025"
+const formatDayLabel = (d: Date): string => {
+  const today = startOfDay(new Date());
+  const diffDays = Math.round(
+    (today.getTime() - startOfDay(d).getTime()) / (24 * 60 * 60 * 1000)
+  );
+
+  if (diffDays === 0) return "Aujourd'hui";
+  if (diffDays === 1) return "Hier";
+
+  const jour = JOURS[d.getDay()];
+  const base = `${jour} ${d.getDate()} ${MOIS[d.getMonth()]}`;
+  const label = d.getFullYear() === today.getFullYear() ? base : `${base} ${d.getFullYear()}`;
+  return label.charAt(0).toUpperCase() + label.slice(1);
+};
+
+const formatTime = (d: Date) =>
+  `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+
 export default function MessagesScreen() {
   const router = useRouter();
   const { user, userToken, effectiveAppColorScheme } = useAuth();
+  const insets = useSafeAreaInsets();
 
   const currentScheme = effectiveAppColorScheme ?? "light";
   const pageBackgroundColor = Colors[currentScheme].background;
@@ -41,8 +89,53 @@ export default function MessagesScreen() {
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
 
-  const flatListRef = useRef<FlatList>(null);
+  const flatListRef = useRef<FlatList<ListItem>>(null);
+
+  // =============================================================================
+  // Clavier virtuel : on suit sa hauteur pour garder la zone de saisie au-dessus
+  // =============================================================================
+  useEffect(() => {
+    const showEvent = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
+    const hideEvent = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
+
+    const showSub = Keyboard.addListener(showEvent, (e) => {
+      setKeyboardHeight(e.endCoordinates.height);
+      setTimeout(() => flatListRef.current?.scrollToEnd({ animated: true }), 100);
+    });
+    const hideSub = Keyboard.addListener(hideEvent, () => setKeyboardHeight(0));
+
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
+
+  // Espace réservé sous la zone de saisie :
+  //  - clavier ouvert  -> hauteur du clavier
+  //  - clavier fermé   -> barre de navigation Android (0 si navigation par gestes)
+  const bottomSpace = keyboardHeight > 0 ? keyboardHeight : insets.bottom;
+
+  // =============================================================================
+  // Messages regroupés par jour, avec un séparateur avant chaque nouveau jour
+  // =============================================================================
+  const listItems = useMemo<ListItem[]>(() => {
+    const items: ListItem[] = [];
+    let lastKey = "";
+
+    for (const message of messages) {
+      const d = parseDate(message.created_at);
+      const key = dayKey(d);
+
+      if (key !== lastKey) {
+        items.push({ type: "date", key: `date-${key}`, label: formatDayLabel(d) });
+        lastKey = key;
+      }
+      items.push({ type: "message", key: `msg-${message.id}`, message });
+    }
+    return items;
+  }, [messages]);
 
   // =============================================================================
   // Charger les messages
@@ -158,15 +251,22 @@ export default function MessagesScreen() {
   }, [messages.length]);
 
   // =============================================================================
-  // Rendu d'un message
+  // Rendu d'un élément (séparateur de jour ou message)
   // =============================================================================
-  const renderMessage = ({ item }: { item: Message }) => {
-    const isClient = item.sender_type === "client";
-    const date = new Date(item.created_at);
-    const time = date.toLocaleTimeString("fr-FR", {
-      hour: "2-digit",
-      minute: "2-digit",
-    });
+  const renderItem = ({ item }: { item: ListItem }) => {
+    if (item.type === "date") {
+      return (
+        <View style={styles.dateSeparator}>
+          <View style={styles.datePill}>
+            <Text style={[styles.dateText, { color: textColor }]}>{item.label}</Text>
+          </View>
+        </View>
+      );
+    }
+
+    const message = item.message;
+    const isClient = message.sender_type === "client";
+    const time = formatTime(parseDate(message.created_at));
 
     return (
       <View
@@ -192,7 +292,7 @@ export default function MessagesScreen() {
               isClient ? styles.messageTextClient : styles.messageTextAdmin,
             ]}
           >
-            {item.content}
+            {message.content}
           </Text>
           <Text
             style={[
@@ -211,9 +311,7 @@ export default function MessagesScreen() {
   // RENDU
   // =============================================================================
   return (
-    <SafeAreaView
-      style={[styles.container, { backgroundColor: pageBackgroundColor }]}
-    >
+    <View style={[styles.container, { backgroundColor: pageBackgroundColor }]}>
       <Stack.Screen
         options={{
           title: "Assistant Artiva",
@@ -223,11 +321,7 @@ export default function MessagesScreen() {
         }}
       />
 
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-        keyboardVerticalOffset={Platform.OS === "ios" ? 90 : 0}
-      >
+      <View style={{ flex: 1 }}>
         {loading ? (
           <View style={styles.centerContainer}>
             <ActivityIndicator size="large" color="#FF6A00" />
@@ -255,11 +349,12 @@ export default function MessagesScreen() {
 
             <FlatList
               ref={flatListRef}
-              data={messages}
-              keyExtractor={(item) => item.id.toString()}
-              renderItem={renderMessage}
+              data={listItems}
+              keyExtractor={(item) => item.key}
+              renderItem={renderItem}
               contentContainerStyle={styles.listContent}
               ListEmptyComponent={null}
+              keyboardShouldPersistTaps="handled"
             />
 
             {error ? (
@@ -272,7 +367,7 @@ export default function MessagesScreen() {
             <View
               style={[
                 styles.inputContainer,
-                { borderTopColor: cardBorderColor },
+                { borderTopColor: cardBorderColor, paddingBottom: 10 + bottomSpace },
               ]}
             >
               <TextInput
@@ -301,8 +396,8 @@ export default function MessagesScreen() {
             </View>
           </>
         )}
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+      </View>
+    </View>
   );
 }
 
@@ -340,6 +435,23 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 16,
     flexGrow: 1,
+  },
+  // Séparateur de jour
+  dateSeparator: {
+    alignItems: "center",
+    marginTop: 4,
+    marginBottom: 14,
+  },
+  datePill: {
+    backgroundColor: "rgba(128,128,128,0.15)",
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  dateText: {
+    fontSize: 12,
+    fontWeight: "600",
+    opacity: 0.7,
   },
   messageRow: {
     flexDirection: "row",
@@ -415,7 +527,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "flex-end",
     paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingTop: 10,
     borderTopWidth: 1,
     backgroundColor: "rgba(0,0,0,0.02)",
   },

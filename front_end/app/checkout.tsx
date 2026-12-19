@@ -71,7 +71,7 @@ type GrilleLivraison = {
 };
 
 // Seuil de basculement paiement avant livraison
-const SEUIL_PAIEMENT_AVANT_LIVRAISON = 10000; // 10 000 FCFA
+const SEUIL_PAIEMENT_AVANT_LIVRAISON = 15000; // 15 000 FCFA
 
 // ============================================================
 // TYPES
