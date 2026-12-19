@@ -1,6 +1,7 @@
 // ARTIVA/back_end/controllers/messageController.js
 const db = require('../config/db');
-const { notifyUser } = require('../services/notificationService'); // ← AJOUT
+const { notifyUser } = require('../services/notificationService');
+const { notifyAllAdmins } = require('../utils/realtime'); // ← AJOUT
 
 // =============================================================================
 // POST /api/messages — Envoyer un message (client ou admin)
@@ -52,6 +53,24 @@ exports.sendMessage = async (req, res) => {
         console.log(`📲 Push message client envoyée à user ${targetUserId}`);
       } catch (pushErr) {
         console.error('❌ Erreur push client message:', pushErr.message);
+      }
+    }
+
+    // 🔔 Notification ADMIN (si c'est un client qui écrit)
+    if (senderType === 'client') {
+      try {
+        const userResult = await db.query('SELECT name FROM users WHERE id = $1', [targetUserId]);
+        const userName = userResult.rows[0]?.name || 'Utilisateur';
+
+        await notifyAllAdmins({
+          title: `💬 Nouveau message de ${userName}`,
+          body: content.trim().length > 50 ? content.trim().substring(0, 50) + '...' : content.trim(),
+          userId: targetUserId,
+          url: `/messages?user=${targetUserId}`,
+        });
+        console.log(`🔔 Notification admin envoyée pour le message de user ${targetUserId}`);
+      } catch (pushErr) {
+        console.error('❌ Erreur notification admin:', pushErr.message);
       }
     }
 
