@@ -14,6 +14,7 @@ const {
 } = require("../utils/sendEmail.js");
 const { sendPushNotification } = require("../services/fcmService");
 const { logActivity, EVENT_TYPES } = require("../services/activityLogger");
+const { notifyAllAdmins } = require("../utils/realtime"); // ← AJOUT
 
 require('dotenv').config();
 
@@ -69,7 +70,7 @@ function generateCode() {
 // ==========================
 // NOTIFIER CONNEXION UTILISATEUR
 // ==========================
-async function notifyUserLogin(userId, userName, userEmail, isFirstLogin) {
+async function notifyUserLogin(userId, userName, userEmail, isFirstLogin, previousLastLoginAt) {
   try {
     const userResult = await db.query(
       'SELECT fcm_token FROM users WHERE id = $1',
@@ -180,6 +181,21 @@ async function notifyUserLogin(userId, userName, userEmail, isFirstLogin) {
       console.error(`❌ Erreur email admin ${ADMIN_NOTIFY_EMAIL}:`, emailError.message);
     }
 
+    // 🔔 Notification ADMIN via Web Push (toutes connexions admin)
+    try {
+      await notifyAllAdmins({
+        title: isFirstLogin ? '🎉 Nouvel utilisateur inscrit' : '🔐 Nouvelle connexion',
+        body: `${userName} (${userEmail})${isFirstLogin ? ' vient de créer un compte' : ' s\'est connecté'}`,
+        userId,
+        url: `/users?user=${userId}`,
+        type: isFirstLogin ? 'new_user' : 'login',
+      });
+      console.log(`🔔 Notification admin (connexion user ${userId}) envoyée`);
+    } catch (notifErr) {
+      console.error('❌ Erreur notif admin connexion:', notifErr.message);
+    }
+
+    // Push FCM admin existant (conservé)
     try {
       const notifyUserResult = await db.query(
         'SELECT fcm_token FROM admin WHERE email = $1 AND fcm_token IS NOT NULL',
@@ -319,6 +335,20 @@ const registerUser = async (req, res) => {
       console.error('Erreur log user_register:', logErr.message);
     }
 
+    // 🔔 Notification ADMIN : nouvel utilisateur inscrit
+    try {
+      await notifyAllAdmins({
+        title: '👤 Nouvel utilisateur inscrit',
+        body: `${user.name} (${user.email})`,
+        userId: user.id,
+        url: `/users?user=${user.id}`,
+        type: 'new_user',
+      });
+      console.log(`🔔 Notification admin (nouvel utilisateur ${user.id}) envoyée`);
+    } catch (notifErr) {
+      console.error('❌ Erreur notif admin inscription:', notifErr.message);
+    }
+
     try {
       await Promise.all([
         sendWelcomeEmail(email, name),
@@ -438,11 +468,12 @@ const verifyLoginCode = async (req, res) => {
     );
 
     const isFirstLogin = !user.last_login_at;
+    const previousLastLoginAt = user.last_login_at;
 
     res.json({ token, user, message: "Connexion validée avec succès" });
 
     setImmediate(() => {
-      notifyUserLogin(user.id, user.name, user.email, isFirstLogin)
+      notifyUserLogin(user.id, user.name, user.email, isFirstLogin, previousLastLoginAt)
         .catch((err) => console.error("Erreur notifyUserLogin:", err));
     });
 
@@ -531,6 +562,20 @@ const googleAuth = async (req, res) => {
         console.error('Erreur log user_register (Google):', logErr.message);
       }
 
+      // 🔔 Notification ADMIN : nouvel utilisateur inscrit via Google
+      try {
+        await notifyAllAdmins({
+          title: '👤 Nouvel utilisateur inscrit',
+          body: `${user.name} (${user.email}) — via Google`,
+          userId: user.id,
+          url: `/users?user=${user.id}`,
+          type: 'new_user',
+        });
+        console.log(`🔔 Notification admin (nouvel utilisateur Google ${user.id}) envoyée`);
+      } catch (notifErr) {
+        console.error('❌ Erreur notif admin inscription Google:', notifErr.message);
+      }
+
       try {
         await Promise.all([
           sendWelcomeEmail(email, user.name),
@@ -579,6 +624,8 @@ const googleAuth = async (req, res) => {
       process.env.JWT_SECRET
     );
 
+    const previousLastLoginAt = user.last_login_at;
+
     res.json({
       success: true,
       token,
@@ -593,7 +640,7 @@ const googleAuth = async (req, res) => {
     });
 
     setImmediate(() => {
-      notifyUserLogin(user.id, user.name, user.email, isFirstLogin)
+      notifyUserLogin(user.id, user.name, user.email, isFirstLogin, previousLastLoginAt)
         .catch((err) => console.error("Erreur notifyUserLogin (Google):", err));
     });
 
